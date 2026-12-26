@@ -81,7 +81,7 @@ public class ResourceGenMultiblockBlockEntity extends BlockEntity implements Men
         public void deserializeNBT(HolderLookup.Provider pRegistries, CompoundTag nbt) {
             super.deserializeNBT(pRegistries, nbt);
             for (int i = 0; i < this.getSlots(); i++) {
-                if(nbt.contains("RealCount_" + i)) {
+                if (nbt.contains("RealCount_" + i)) {
                     this.stacks.get(i).setCount(nbt.getInt("RealCount_" + i));
                 }
             }
@@ -90,14 +90,11 @@ public class ResourceGenMultiblockBlockEntity extends BlockEntity implements Men
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
-            if (level != null && !level.isClientSide()) {
-                level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
-            }
         }
     };
 
     public final ItemStackHandler upgradeHandler = new ItemStackHandler(1) {
-        @Override protected void onContentsChanged(int slot) { setChanged(); upgrade();}
+        @Override protected void onContentsChanged(int slot) { setChanged(); upgrade(); }
         @Override
         public boolean isItemValid(int slot, @NotNull ItemStack stack) {
             return stack.is(org.mob.mob_lib.util.ModTags.Items.MOB_UPGRADES);
@@ -144,9 +141,9 @@ public class ResourceGenMultiblockBlockEntity extends BlockEntity implements Men
         };
     }
 
-    public void upgrade(){
+    public void upgrade() {
         ItemStack upgradeStack = upgradeHandler.getStackInSlot(0);
-        if (upgradeStack.isEmpty()){
+        if (upgradeStack.isEmpty()) {
             maxProgress = 100;
             processAmount = 1;
             return;
@@ -162,9 +159,8 @@ public class ResourceGenMultiblockBlockEntity extends BlockEntity implements Men
     }
 
     public void tick(Level pLevel, BlockPos pPos, BlockState pState) {
-
         tickCount++;
-        if (tickCount >= 20) {
+        if (tickCount >= 100) {
             tickCount = 0;
             if (pState.getBlock() instanceof ResourceGenMultiblockBlock block) {
                 block.checkForMultiblock(pLevel, pPos);
@@ -200,7 +196,7 @@ public class ResourceGenMultiblockBlockEntity extends BlockEntity implements Men
     private void craftItem(int slotIndex) {
         Optional<? extends RecipeHolder<?>> recipe = getCurrentRecipe(slotIndex);
 
-        if(recipe.isPresent()) {
+        if (recipe.isPresent()) {
             ItemStack result = recipe.get().value().getResultItem(getLevel().registryAccess());
 
             this.inputHandler.extractItem(slotIndex, 1, true);
@@ -219,7 +215,7 @@ public class ResourceGenMultiblockBlockEntity extends BlockEntity implements Men
 
     private boolean hasRecipe(int slotIndex) {
         Optional<? extends RecipeHolder<?>> recipe = getCurrentRecipe(slotIndex);
-        if(recipe.isEmpty()) return false;
+        if (recipe.isEmpty()) return false;
 
         ItemStack result = recipe.get().value().getResultItem(getLevel().registryAccess());
 

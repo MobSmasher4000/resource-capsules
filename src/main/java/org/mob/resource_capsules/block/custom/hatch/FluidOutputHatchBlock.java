@@ -6,7 +6,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
@@ -27,8 +26,6 @@ import org.mob.resource_capsules.block.entity.hatch.FluidOutputHatchBlockEntity;
 
 public class FluidOutputHatchBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
-
-    // 1. Data-Driven Codec (Mandatory for BaseEntityBlock in 1.20.5+)
     public static final MapCodec<FluidOutputHatchBlock> CODEC = simpleCodec(FluidOutputHatchBlock::new);
 
     public FluidOutputHatchBlock(Properties pProperties) {
@@ -36,7 +33,6 @@ public class FluidOutputHatchBlock extends BaseEntityBlock {
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
-    // 2. Return the codec
     @Override
     protected MapCodec<? extends BaseEntityBlock> codec() {
         return CODEC;

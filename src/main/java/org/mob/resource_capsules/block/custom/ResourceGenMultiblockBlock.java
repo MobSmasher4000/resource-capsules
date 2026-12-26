@@ -1,6 +1,7 @@
 package org.mob.resource_capsules.block.custom;
 
 import com.mojang.serialization.MapCodec;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -14,7 +15,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
@@ -58,14 +58,8 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
         if (!pLevel.isClientSide()) {
             Player player = pPlacer instanceof Player ? (Player) pPlacer : null;
             tryAutoBuild(pLevel, pPos, player);
+            checkForMultiblock(pLevel, pPos);
         }
-        checkForMultiblock(pLevel, pPos);
-    }
-
-    @Override
-    public void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pBlock, BlockPos pFromPos, boolean pIsMoving) {
-        super.neighborChanged(pState, pLevel, pPos, pBlock, pFromPos, pIsMoving);
-        checkForMultiblock(pLevel, pPos);
     }
 
     private static BlockPos rotateOffset(BlockPos offset, Direction facing) {
@@ -76,6 +70,16 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
             case EAST -> new BlockPos(-offset.getZ(), offset.getY(), offset.getX());
             default -> offset;
         };
+    }
+
+    private void unlinkAllHatches(Level pLevel, BlockPos controllerPos, Direction facing) {
+        for (ResourceGenStructure.Part part : ResourceGenStructure.PARTS) {
+            BlockPos targetPos = controllerPos.offset(rotateOffset(part.offset, facing));
+            if (!pLevel.isLoaded(targetPos)) continue;
+            if (pLevel.getBlockEntity(targetPos) instanceof ItemOutputHatchBlockEntity hatch) {
+                hatch.setControllerPos(null);
+            }
+        }
     }
 
     public void checkForMultiblock(Level pLevel, BlockPos controllerPos) {
@@ -90,8 +94,12 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
 
         for (ResourceGenStructure.Part part : ResourceGenStructure.PARTS) {
             BlockPos targetPos = controllerPos.offset(rotateOffset(part.offset, facing));
-            BlockState stateAtPos = pLevel.getBlockState(targetPos);
+            if (!pLevel.isLoaded(targetPos)) {
+                isStructureComplete = false;
+                break;
+            }
 
+            BlockState stateAtPos = pLevel.getBlockState(targetPos);
             boolean isCasing = stateAtPos.is(ModBlocks.MACHINE_CASING.get());
             boolean isHatch = stateAtPos.is(ModBlocks.ITEM_OUTPUT_HATCH.get());
 
@@ -110,9 +118,8 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
         if (isStructureComplete) {
             for (ResourceGenStructure.Part part : ResourceGenStructure.PARTS) {
                 BlockPos targetPos = controllerPos.offset(rotateOffset(part.offset, facing));
-                BlockEntity be = pLevel.getBlockEntity(targetPos);
-
-                if (be instanceof ItemOutputHatchBlockEntity hatch) {
+                if (pLevel.getBlockState(targetPos).is(ModBlocks.ITEM_OUTPUT_HATCH.get())
+                        && pLevel.getBlockEntity(targetPos) instanceof ItemOutputHatchBlockEntity hatch) {
                     hatch.setControllerPos(controllerPos);
                 }
             }
@@ -120,20 +127,11 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
             if (!currentState.getValue(FORMED)) {
                 pLevel.setBlock(controllerPos, currentState.setValue(FORMED, true), 3);
             }
-
         } else {
             if (currentState.getValue(FORMED)) {
                 pLevel.setBlock(controllerPos, currentState.setValue(FORMED, false), 3);
             }
-
-            for (ResourceGenStructure.Part part : ResourceGenStructure.PARTS) {
-                BlockPos targetPos = controllerPos.offset(rotateOffset(part.offset, facing));
-                BlockEntity be = pLevel.getBlockEntity(targetPos);
-
-                if (be instanceof ItemOutputHatchBlockEntity hatch) {
-                    hatch.setControllerPos(null);
-                }
-            }
+            unlinkAllHatches(pLevel, controllerPos, facing);
         }
     }
 
@@ -155,8 +153,11 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
     @Override
     public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
         if (pState.getBlock() != pNewState.getBlock()) {
-            BlockEntity blockEntity = pLevel.getBlockEntity(pPos);
-            if (blockEntity instanceof ResourceGenMultiblockBlockEntity controller) {
+            if (!pLevel.isClientSide()) {
+                Direction facing = pState.hasProperty(FACING) ? pState.getValue(FACING) : Direction.NORTH;
+                unlinkAllHatches(pLevel, pPos, facing);
+            }
+            if (pLevel.getBlockEntity(pPos) instanceof ResourceGenMultiblockBlockEntity controller) {
                 controller.drops();
             }
         }
@@ -168,7 +169,7 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
                                               Player pPlayer, InteractionHand pHand, BlockHitResult pHitResult) {
         if (!pLevel.isClientSide()) {
             BlockEntity entity = pLevel.getBlockEntity(pPos);
-            if(entity instanceof ResourceGenMultiblockBlockEntity controller) {
+            if (entity instanceof ResourceGenMultiblockBlockEntity controller) {
                 if (!pState.getValue(FORMED)) {
                     controller.togglePreview();
                     String status = controller.isShowPreview() ? "ON" : "OFF";
@@ -190,7 +191,7 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level pLevel, BlockState pState, BlockEntityType<T> pBlockEntityType) {
-        if(pLevel.isClientSide()) return null;
+        if (pLevel.isClientSide()) return null;
 
         return createTickerHelper(pBlockEntityType, ModBlockEntities.RESOURCE_GEN_MULTIBLOCK_BE.get(),
                 (pLevel1, pPos, pState1, pBlockEntity) -> pBlockEntity.tick(pLevel1, pPos, pState1));
@@ -199,6 +200,7 @@ public class ResourceGenMultiblockBlock extends BaseEntityBlock {
     @Override
     public void appendHoverText(ItemStack pStack, Item.TooltipContext pContext, List<Component> pTooltipComponents, TooltipFlag pTooltipFlag) {
         pTooltipComponents.add(Component.translatable("tooltip.resource_capsules.resource_gen_multiblock"));
+        pTooltipComponents.add(Component.translatable("tooltip.resource_capsules.multiblock_warning").withStyle(ChatFormatting.DARK_RED));
         super.appendHoverText(pStack, pContext, pTooltipComponents, pTooltipFlag);
     }
 

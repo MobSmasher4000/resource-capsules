@@ -28,7 +28,6 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.mob.mob_lib.component.ModDataComponents;
-import org.mob.mob_lib.item.custom.UpgradeItem;
 import org.mob.resource_capsules.block.custom.FluidGenMultiblockBlock;
 import org.mob.resource_capsules.recipe.FluidGenRecipe;
 import org.mob.resource_capsules.screen.menu.FluidGenMultiblockMenu;
@@ -43,7 +42,7 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
     };
 
     public final ItemStackHandler upgradeHandler = new ItemStackHandler(1) {
-        @Override protected void onContentsChanged(int slot) { setChanged(); upgrade();}
+        @Override protected void onContentsChanged(int slot) { setChanged(); upgrade(); }
         @Override
         public boolean isItemValid(int slot, @NotNull ItemStack stack) {
             return stack.is(ModTags.Items.FLUID_GENERATOR_UPGRADES);
@@ -51,10 +50,10 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
     };
 
     public final FluidTank[] fluidTanks = new FluidTank[] {
-            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); if(level != null && !level.isClientSide()) level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);}},
-            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); if(level != null && !level.isClientSide()) level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);}},
-            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); if(level != null && !level.isClientSide()) level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);}},
-            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); if(level != null && !level.isClientSide()) level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);}}
+            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); } },
+            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); } },
+            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); } },
+            new FluidTank(64000) { @Override protected void onContentsChanged() { setChanged(); } }
     };
 
     private final RecipeManager.CachedCheck<SingleRecipeInput, FluidGenRecipe> quickCheckFluid;
@@ -89,9 +88,9 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
         };
     }
 
-    public void upgrade(){
+    public void upgrade() {
         ItemStack upgradeStack = upgradeHandler.getStackInSlot(0);
-        if (upgradeStack.isEmpty()){
+        if (upgradeStack.isEmpty()) {
             maxProgress = 100;
             processAmount = 1;
             return;
@@ -108,7 +107,7 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
 
     public void tick(Level pLevel, BlockPos pPos, BlockState pState) {
         tickCount++;
-        if (tickCount >= 20) {
+        if (tickCount >= 100) {
             tickCount = 0;
             if (pState.getBlock() instanceof FluidGenMultiblockBlock block) {
                 block.checkForMultiblock(pLevel, pPos);
@@ -144,7 +143,7 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
     private void craftItem(int slotIndex) {
         Optional<RecipeHolder<FluidGenRecipe>> recipe = getCurrentRecipe(slotIndex);
 
-        if(recipe.isPresent()) {
+        if (recipe.isPresent()) {
             FluidStack baseFluid = recipe.get().value().getOutputFluid();
             FluidStack resultFluid = baseFluid.copyWithAmount(baseFluid.getAmount() * processAmount);
 
@@ -155,7 +154,7 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
 
     private boolean hasRecipe(int slotIndex) {
         Optional<RecipeHolder<FluidGenRecipe>> recipe = getCurrentRecipe(slotIndex);
-        if(recipe.isEmpty()) return false;
+        if (recipe.isEmpty()) return false;
 
         FluidStack baseFluid = recipe.get().value().getOutputFluid();
         FluidStack resultFluid = baseFluid.copyWithAmount(baseFluid.getAmount() * processAmount);
@@ -165,9 +164,7 @@ public class FluidGenMultiblockBlockEntity extends BlockEntity implements MenuPr
 
     private Optional<RecipeHolder<FluidGenRecipe>> getCurrentRecipe(int slotIndex) {
         ItemStack inputStack = this.inputHandler.getStackInSlot(slotIndex);
-
         if (inputStack.isEmpty()) return Optional.empty();
-
         return this.quickCheckFluid.getRecipeFor(new SingleRecipeInput(inputStack), this.level);
     }
 

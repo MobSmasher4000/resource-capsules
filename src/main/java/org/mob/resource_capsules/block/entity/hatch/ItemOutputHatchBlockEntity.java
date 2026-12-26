@@ -22,30 +22,39 @@ import org.mob.resource_capsules.block.entity.ModBlockEntities;
 import org.mob.resource_capsules.block.entity.ResourceGenMultiblockBlockEntity;
 import org.mob.resource_capsules.screen.menu.ItemOutputHatchMenu;
 
+import java.util.Objects;
+
 public class ItemOutputHatchBlockEntity extends BlockEntity implements MenuProvider {
 
     protected final ContainerData data;
     private int linkedSlot = 0;
+    @Nullable
     private BlockPos controllerPos = null;
+
+    @Nullable
+    private ResourceGenMultiblockBlockEntity cachedController = null;
 
     private final IItemHandler itemHandlerWrapper = new IItemHandler() {
         @Nullable
-        private IItemHandler getRealHandler() {
-            if (controllerPos != null && level != null) {
-                if (level.getBlockEntity(controllerPos) instanceof ResourceGenMultiblockBlockEntity controller) {
-                    return controller.outputHandler;
-                }
-            }
-            return null;
+        private IItemHandler getControllerHandler() {
+            ResourceGenMultiblockBlockEntity controller = getController();
+            return controller != null ? controller.outputHandler : null;
+        }
+
+        private boolean isValidSlot(IItemHandler target) {
+            return linkedSlot >= 0 && linkedSlot < target.getSlots();
         }
 
         @Override
-        public int getSlots() { return 1; }
+        public int getSlots() {
+            IItemHandler target = getControllerHandler();
+            return (target != null && isValidSlot(target)) ? 1 : 0;
+        }
 
         @Override
         public @NotNull ItemStack getStackInSlot(int slot) {
-            IItemHandler real = getRealHandler();
-            return real != null ? real.getStackInSlot(linkedSlot) : ItemStack.EMPTY;
+            IItemHandler target = getControllerHandler();
+            return (target != null && isValidSlot(target)) ? target.getStackInSlot(linkedSlot) : ItemStack.EMPTY;
         }
 
         @Override
@@ -55,18 +64,20 @@ public class ItemOutputHatchBlockEntity extends BlockEntity implements MenuProvi
 
         @Override
         public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
-            IItemHandler real = getRealHandler();
-            return real != null ? real.extractItem(linkedSlot, amount, simulate) : ItemStack.EMPTY;
+            IItemHandler target = getControllerHandler();
+            return (target != null && isValidSlot(target)) ? target.extractItem(linkedSlot, amount, simulate) : ItemStack.EMPTY;
         }
 
         @Override
         public int getSlotLimit(int slot) {
-            IItemHandler real = getRealHandler();
-            return real != null ? real.getSlotLimit(linkedSlot) : 0;
+            IItemHandler target = getControllerHandler();
+            return (target != null && isValidSlot(target)) ? target.getSlotLimit(linkedSlot) : 0;
         }
 
         @Override
-        public boolean isItemValid(int slot, @NotNull ItemStack stack) { return false; }
+        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
+            return false;
+        }
     };
 
     public ItemOutputHatchBlockEntity(BlockPos pPos, BlockState pBlockState) {
@@ -75,8 +86,7 @@ public class ItemOutputHatchBlockEntity extends BlockEntity implements MenuProvi
         this.data = new ContainerData() {
             @Override
             public int get(int pIndex) {
-                if (controllerPos == null) return pIndex == 3 ? 0 : 0;
-
+                if (controllerPos == null) return 0;
                 return switch (pIndex) {
                     case 0 -> controllerPos.getX();
                     case 1 -> controllerPos.getY();
@@ -85,32 +95,66 @@ public class ItemOutputHatchBlockEntity extends BlockEntity implements MenuProvi
                     default -> 0;
                 };
             }
-
-            @Override
-            public void set(int pIndex, int pValue) {}
-
-            @Override
-            public int getCount() { return 4; }
+            @Override public void set(int pIndex, int pValue) {}
+            @Override public int getCount() { return 4; }
         };
     }
 
-    public void setLinkedSlot(int slot) {
-        this.linkedSlot = slot;
+    @Nullable
+    private ResourceGenMultiblockBlockEntity getController() {
+        if (level == null || controllerPos == null || !level.isLoaded(controllerPos)) {
+            cachedController = null;
+            return null;
+        }
+        if (cachedController != null && !cachedController.isRemoved() && cachedController.getBlockPos().equals(controllerPos)) {
+            return cachedController;
+        }
+        BlockEntity be = level.getBlockEntity(controllerPos);
+        if (be instanceof ResourceGenMultiblockBlockEntity controller && !controller.isRemoved()) {
+            cachedController = controller;
+            return controller;
+        }
+        cachedController = null;
+        return null;
+    }
+
+    private void onLinkChanged(boolean sendClientUpdate) {
+        cachedController = null;
         setChanged();
         if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
-
-            level.updateNeighborsAt(this.getBlockPos(), this.getBlockState().getBlock());
+            level.invalidateCapabilities(worldPosition);
+            if (sendClientUpdate) {
+                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            }
         }
+    }
+
+    public void setLinkedSlot(int slot) {
+        if (this.linkedSlot == slot) return;
+        this.linkedSlot = slot;
+        onLinkChanged(true);
     }
 
     public int getLinkedSlot() {
         return this.linkedSlot;
     }
 
+    public void setControllerPos(@Nullable BlockPos pos) {
+        if (Objects.equals(this.controllerPos, pos)) return;
+        boolean multiblockBroken = (this.controllerPos != null && pos == null);
+        this.controllerPos = pos;
+        onLinkChanged(multiblockBroken || pos != null);
+    }
+
     @Nullable
     public IItemHandler getItemHandler() {
         return this.itemHandlerWrapper;
+    }
+
+    @Override
+    public void setRemoved() {
+        cachedController = null;
+        super.setRemoved();
     }
 
     @Override
@@ -126,11 +170,10 @@ public class ItemOutputHatchBlockEntity extends BlockEntity implements MenuProvi
     public void loadAdditional(CompoundTag pTag, HolderLookup.Provider pRegistries) {
         super.loadAdditional(pTag, pRegistries);
         this.linkedSlot = pTag.getInt("LinkedSlot");
-        if (pTag.contains("ControllerPos")) {
-            this.controllerPos = BlockPos.of(pTag.getLong("ControllerPos"));
-        } else {
-            this.controllerPos = null;
-        }
+        this.controllerPos = pTag.contains("ControllerPos")
+                ? BlockPos.of(pTag.getLong("ControllerPos"))
+                : null;
+        cachedController = null;
     }
 
     @Override
@@ -142,15 +185,6 @@ public class ItemOutputHatchBlockEntity extends BlockEntity implements MenuProvi
     @Override
     public AbstractContainerMenu createMenu(int pContainerId, Inventory pPlayerInventory, Player pPlayer) {
         return new ItemOutputHatchMenu(pContainerId, pPlayerInventory, this, this.data);
-    }
-
-    public void setControllerPos(BlockPos pos) {
-        this.controllerPos = pos;
-        setChanged();
-        if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
-            level.updateNeighborsAt(this.getBlockPos(), this.getBlockState().getBlock());
-        }
     }
 
     @Override

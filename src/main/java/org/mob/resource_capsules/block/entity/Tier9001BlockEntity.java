@@ -102,7 +102,6 @@ public class Tier9001BlockEntity extends BlockEntity implements MenuProvider {
     @Override
     protected void saveAdditional(CompoundTag pTag, HolderLookup.Provider pRegistries) {
         pTag.put("inventory", itemHandler.serializeNBT(pRegistries));
-        // FIX: Changed from "inventory" to "output" to prevent overwriting itemHandler's data
         pTag.put("output", outputHandler.serializeNBT(pRegistries));
         pTag.putInt("tier_9001.progress", progress);
 

@@ -20,7 +20,6 @@ public class BioResourceGenMenu extends AbstractContainerMenu {
     private final Level level;
     private final ContainerData data;
 
-    // 1. In NeoForge 1.21.1, IMenuTypeExtension uses RegistryFriendlyByteBuf instead of FriendlyByteBuf
     public BioResourceGenMenu(int pContainerId, Inventory inv, RegistryFriendlyByteBuf extraData) {
         this(pContainerId, inv, inv.player.level().getBlockEntity(extraData.readBlockPos()), new SimpleContainerData(2));
     }

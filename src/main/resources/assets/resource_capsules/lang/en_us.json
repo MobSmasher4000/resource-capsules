@@ -63,7 +63,7 @@
   "block.resource_capsules.fluid_gen_multiblock": "Fluid Generator Multiblock",
   "block.resource_capsules.item_output_hatch": "Item Output Hatch",
   "block.resource_capsules.fluid_output_hatch": "Fluid Output Hatch",
-  "tooltip.resource_capsules.resource_gen_multiblock": "A 3x3 cube hollow cube made of machine casing and upto 4 Item output hatches allowed",
-  "tooltip.resource_capsules.fluid_gen_multiblock": "A 3x3 cube hollow cube made of machine casing and upto 4 fluid output hatches allowed"
-
+  "tooltip.resource_capsules.resource_gen_multiblock": "A 3x3 cube hollow cube made of machine casing \nUpto 4 Item output hatches (same mod) allowed",
+  "tooltip.resource_capsules.fluid_gen_multiblock": "A 3x3 cube hollow cube made of machine casing \nUpto 4 fluid output hatches (same mod) allowed",
+  "tooltip.resource_capsules.multiblock_warning": "Dont freakout. It takes 5 sec to form when placed."
 }

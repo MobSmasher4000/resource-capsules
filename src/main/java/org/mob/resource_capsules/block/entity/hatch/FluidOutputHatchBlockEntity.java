@@ -22,49 +22,67 @@ import org.mob.resource_capsules.block.entity.FluidGenMultiblockBlockEntity;
 import org.mob.resource_capsules.block.entity.ModBlockEntities;
 import org.mob.resource_capsules.screen.menu.FluidOutputHatchMenu;
 
+import java.util.Objects;
+
 public class FluidOutputHatchBlockEntity extends BlockEntity implements MenuProvider {
 
     protected final ContainerData data;
     private int linkedTank = 0;
+    @Nullable
     private BlockPos controllerPos = null;
+
+    @Nullable
+    private FluidGenMultiblockBlockEntity cachedController = null;
 
     private final IFluidHandler fluidHandlerWrapper = new IFluidHandler() {
         @Nullable
-        private IFluidHandler getRealTank() {
-            if (controllerPos != null && level != null) {
-                if (level.getBlockEntity(controllerPos) instanceof FluidGenMultiblockBlockEntity controller) {
-                    return controller.fluidTanks[linkedTank];
-                }
+        private IFluidHandler getTargetTank() {
+            FluidGenMultiblockBlockEntity controller = getController();
+            if (controller == null) return null;
+            if (linkedTank >= 0 && linkedTank < controller.fluidTanks.length) {
+                return controller.fluidTanks[linkedTank];
             }
             return null;
         }
 
-        @Override public int getTanks() {
-            IFluidHandler tank = getRealTank();
-            return tank != null ? tank.getTanks() : 1;
+        @Override
+        public int getTanks() {
+            IFluidHandler tank = getTargetTank();
+            return tank != null ? tank.getTanks() : 0;
         }
 
-        @Override public @NotNull FluidStack getFluidInTank(int tank) {
-            IFluidHandler real = getRealTank();
-            return real != null ? real.getFluidInTank(tank) : FluidStack.EMPTY;
+        @Override
+        public @NotNull FluidStack getFluidInTank(int tankId) {
+            IFluidHandler tank = getTargetTank();
+            return tank != null ? tank.getFluidInTank(tankId) : FluidStack.EMPTY;
         }
 
-        @Override public int getTankCapacity(int tank) {
-            IFluidHandler real = getRealTank();
-            return real != null ? real.getTankCapacity(tank) : 0;
+        @Override
+        public int getTankCapacity(int tankId) {
+            IFluidHandler tank = getTargetTank();
+            return tank != null ? tank.getTankCapacity(tankId) : 0;
         }
 
-        @Override public boolean isFluidValid(int tank, @NotNull FluidStack stack) { return false; }
-        @Override public int fill(FluidStack resource, FluidAction action) { return 0; }
-
-        @Override public @NotNull FluidStack drain(FluidStack resource, FluidAction action) {
-            IFluidHandler real = getRealTank();
-            return real != null ? real.drain(resource, action) : FluidStack.EMPTY;
+        @Override
+        public boolean isFluidValid(int tankId, @NotNull FluidStack stack) {
+            return false;
         }
 
-        @Override public @NotNull FluidStack drain(int maxDrain, FluidAction action) {
-            IFluidHandler real = getRealTank();
-            return real != null ? real.drain(maxDrain, action) : FluidStack.EMPTY;
+        @Override
+        public int fill(FluidStack resource, FluidAction action) {
+            return 0;
+        }
+
+        @Override
+        public @NotNull FluidStack drain(FluidStack resource, FluidAction action) {
+            IFluidHandler tank = getTargetTank();
+            return tank != null ? tank.drain(resource, action) : FluidStack.EMPTY;
+        }
+
+        @Override
+        public @NotNull FluidStack drain(int maxDrain, FluidAction action) {
+            IFluidHandler tank = getTargetTank();
+            return tank != null ? tank.drain(maxDrain, action) : FluidStack.EMPTY;
         }
     };
 
@@ -74,7 +92,7 @@ public class FluidOutputHatchBlockEntity extends BlockEntity implements MenuProv
         this.data = new ContainerData() {
             @Override
             public int get(int pIndex) {
-                if (controllerPos == null) return pIndex == 3 ? 0 : 0;
+                if (controllerPos == null) return 0;
                 return switch (pIndex) {
                     case 0 -> controllerPos.getX();
                     case 1 -> controllerPos.getY();
@@ -88,23 +106,61 @@ public class FluidOutputHatchBlockEntity extends BlockEntity implements MenuProv
         };
     }
 
-    public void setLinkedTank(int tankIndex) {
-        this.linkedTank = tankIndex;
+    @Nullable
+    private FluidGenMultiblockBlockEntity getController() {
+        if (level == null || controllerPos == null || !level.isLoaded(controllerPos)) {
+            cachedController = null;
+            return null;
+        }
+        if (cachedController != null && !cachedController.isRemoved() && cachedController.getBlockPos().equals(controllerPos)) {
+            return cachedController;
+        }
+        BlockEntity be = level.getBlockEntity(controllerPos);
+        if (be instanceof FluidGenMultiblockBlockEntity controller && !controller.isRemoved()) {
+            cachedController = controller;
+            return controller;
+        }
+        cachedController = null;
+        return null;
+    }
+
+    private void onLinkChanged(boolean sendClientUpdate) {
+        cachedController = null;
         setChanged();
         if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
-
-            level.updateNeighborsAt(this.getBlockPos(), this.getBlockState().getBlock());
+            level.invalidateCapabilities(worldPosition);
+            if (sendClientUpdate) {
+                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            }
         }
+    }
+
+    public void setLinkedTank(int tankIndex) {
+        if (this.linkedTank == tankIndex) return;
+        this.linkedTank = tankIndex;
+        onLinkChanged(true);
     }
 
     public int getLinkedTank() {
         return this.linkedTank;
     }
 
+    public void setControllerPos(@Nullable BlockPos pos) {
+        if (Objects.equals(this.controllerPos, pos)) return;
+        boolean multiblockBroken = (this.controllerPos != null && pos == null);
+        this.controllerPos = pos;
+        onLinkChanged(multiblockBroken || pos != null);
+    }
+
     @Nullable
     public IFluidHandler getFluidHandler() {
         return this.fluidHandlerWrapper;
+    }
+
+    @Override
+    public void setRemoved() {
+        cachedController = null;
+        super.setRemoved();
     }
 
     @Override
@@ -120,11 +176,10 @@ public class FluidOutputHatchBlockEntity extends BlockEntity implements MenuProv
     public void loadAdditional(CompoundTag pTag, HolderLookup.Provider pRegistries) {
         super.loadAdditional(pTag, pRegistries);
         this.linkedTank = pTag.getInt("LinkedTank");
-        if (pTag.contains("ControllerPos")) {
-            this.controllerPos = BlockPos.of(pTag.getLong("ControllerPos"));
-        } else {
-            this.controllerPos = null;
-        }
+        this.controllerPos = pTag.contains("ControllerPos")
+                ? BlockPos.of(pTag.getLong("ControllerPos"))
+                : null;
+        cachedController = null;
     }
 
     @Override
@@ -136,14 +191,6 @@ public class FluidOutputHatchBlockEntity extends BlockEntity implements MenuProv
     @Override
     public AbstractContainerMenu createMenu(int pContainerId, Inventory pPlayerInventory, Player pPlayer) {
         return new FluidOutputHatchMenu(pContainerId, pPlayerInventory, this, this.data);
-    }
-
-    public void setControllerPos(BlockPos pos) {
-        this.controllerPos = pos;
-        setChanged();
-        if (level != null && !level.isClientSide()) {
-            level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
-        }
     }
 
     @Override
